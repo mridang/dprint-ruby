@@ -20,7 +20,7 @@ Add the plugin to your dprint configuration. Replace `<version>` with a release 
 dprint fmt
 ```
 
-The plugin contains RuboCop 1.93.0 with all its rules.
+The plugin contains RuboCop with all its rules. The [`Gemfile`](Gemfile) names the version.
 
 ## Configuration
 

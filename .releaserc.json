@@ -27,10 +27,13 @@
         "failComment": false,
         "assets": [
           {
-            "path": "build/*.wasm"
+            "path": "build/ruby.wasm"
           },
           {
-            "path": "build/*.json"
+            "path": "build/schema.json"
+          },
+          {
+            "path": "build/latest.json"
           }
         ]
       }
