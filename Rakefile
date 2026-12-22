@@ -46,6 +46,7 @@ end
 
 # Pinned downloads, by platform where the file differs. They are kept in the user cache.
 GITHUB = 'https://github.com'
+BINARYEN = "#{GITHUB}/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a".freeze
 PLATFORM = "#{RbConfig::CONFIG['host_cpu'].sub('aarch64', 'arm64')}-#{RbConfig::CONFIG['host_os'][/darwin|linux/]}".freeze
 DOWNLOADS = {
   'ruby' => ['https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.0.tar.xz',
@@ -61,9 +62,9 @@ DOWNLOADS = {
                        '92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72']
   },
   'binaryen' => {
-    'arm64-darwin' => ["#{GITHUB}/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-arm64-macos.tar.gz",
+    'arm64-darwin' => ["#{BINARYEN}-arm64-macos.tar.gz",
                        '59b85a599916ea2956cf2cd83d7daf26911b3aa695c2102bb1daf39b818d732c'],
-    'x86_64-linux' => ["#{GITHUB}/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz",
+    'x86_64-linux' => ["#{BINARYEN}-x86_64-linux.tar.gz",
                        '1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd']
   },
   'wasmtime' => {
@@ -95,22 +96,25 @@ def pinned(name)
   DOWNLOADS[name].is_a?(Hash) ? DOWNLOADS[name].fetch(PLATFORM) : DOWNLOADS[name]
 end
 
-# Downloads, checks and unpacks one of the DOWNLOADS.
+# Downloads a file into +dir+ and makes sure that it is the pinned one.
+def download(name, dir)
+  url, checksum = pinned(name)
+  archive = "#{dir}/#{File.basename(url)}"
+  sh 'curl', '-fsSL', '--retry', '3', '-o', archive, url
+  abort "The checksum of #{url} is wrong" unless Digest::SHA256.file(archive).hexdigest == checksum
+  archive
+end
+
+# Puts one of the DOWNLOADS in the folder that #tool returns.
 def unpack(name)
   return if File.directory?(tool(name))
 
-  url, checksum = pinned(name)
   FileUtils.mkdir_p(CACHE)
   Dir.mktmpdir(name, CACHE) do |dir|
-    archive = "#{dir}/#{File.basename(url)}"
-    sh 'curl', '-fsSL', '--retry', '3', '-o', archive, url
-    abort "The checksum of #{url} is wrong" unless Digest::SHA256.file(archive).hexdigest == checksum
-
-    FileUtils.mkdir(target = "#{dir}/content")
-    extract(archive, target)
+    extract(download(name, dir), FileUtils.mkdir("#{dir}/content").first)
     patch = File.expand_path("patches/#{name}.patch")
-    sh 'patch', '-s', '-p1', '-d', target, '-i', patch if File.exist?(patch)
-    File.rename(target, tool(name))
+    sh 'patch', '-s', '-p1', '-d', "#{dir}/content", '-i', patch if File.exist?(patch)
+    File.rename("#{dir}/content", tool(name))
   end
 end
 
@@ -121,7 +125,10 @@ def extract(archive, target)
   sh 'tar', '-xf', archive, '-C', target, '--strip-components', '1'
 end
 
-DOWNLOADS.each_key { |name| task("unpack:#{name}") { unpack(name) } }
+DOWNLOADS.each_key do |name|
+  desc "Download #{name}"
+  task("unpack:#{name}") { unpack(name) }
+end
 
 # The gems that Bundler resolved and that are part of the plugin.
 def plugin_gems
@@ -182,9 +189,8 @@ file 'build/ruby-core.wasm' => ['ext/dprint_ruby/plugin.c', 'patches/ruby.patch'
            '-include', "#{OBJECTS}/extconf.h", %(-DRUBY_EXTCONF_H="extconf.h")]
   objects = c_sources.each_with_index.map do |(source, extra), index|
     object = "#{OBJECTS}/#{index}-#{File.basename(source, '.c')}.o"
-    sh(*clang, *flags, *extra, '-c', source, '-o', object, verbose: false)
-    object
-  end
+    Thread.new { sh(*clang, *flags, *extra, '-c', source, '-o', object, verbose: false) && object }
+  end.map(&:value)
   sh(*clang, '-mexec-model=reactor', *objects, "#{tool('ruby-wasm')}/usr/local/lib/libruby-static.a", '-o', 'build/linked.wasm',
      '-Wl,--stack-first,-z,stack-size=16777216,--strip-debug', '-lm', *EMULATED.map { |name| "-lwasi-emulated-#{name}" })
   # Ruby saves its stack with Asyncify, a rewrite of the module that Binaryen does.
@@ -198,7 +204,7 @@ end
 def licenses
   files = ['LICENSE', *%w[COPYING BSDL LEGAL].map { |name| "#{tool('ruby')}/#{name}" }, "#{tool('libyaml')}/License"]
   gems = plugin_gems.flat_map { |spec| Dir["#{spec.full_gem_path}/{LICENSE,MIT-LICENSE,COPYING}*"].first(1) }
-  (files + gems).map { |file| "#{file.delete_prefix("#{TOOLS}/").sub(%r{\A.*/gems/}, '')}\n\n#{File.read(file)}" }.join("\n\n")
+  (files + gems).map { |file| "#{file.sub(%r{\A(#{CACHE}|.*/gems)/}, '').sub(/-\h{12}/, '')}\n\n#{File.read(file)}" }.join("\n\n")
 end
 
 # Copies everything that the plugin loads during the build into +root+.
@@ -225,8 +231,11 @@ task wasm: ['build/ruby-core.wasm', 'unpack:wasmtime'] do
                                                 checksum: Digest::SHA256.file('build/ruby.wasm').hexdigest))
 end
 
-task test: %i[wasm unpack:dprint] do
+desc 'Tell the tests where dprint is'
+task find_dprint: 'unpack:dprint' do
   ENV['DPRINT'] = "#{tool('dprint')}/dprint"
 end
+
+task test: %i[wasm find_dprint]
 
 task default: :test

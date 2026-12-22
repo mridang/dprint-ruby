@@ -6,7 +6,7 @@ require_relative 'formatter'
 require_relative 'version'
 
 module DprintRuby
-  # The functions that the C shim calls. Each one takes a number and the bytes that dprint sent.
+  # The functions that the C shim calls. An +id+ is the number that dprint gave to a configuration.
   # It returns a number, or the text for dprint to read.
   module Plugin
     # The result when the text is already formatted.
@@ -30,7 +30,7 @@ module DprintRuby
       attr_writer :license
 
       # Describes the plugin.
-      def plugin_info(*)
+      def plugin_info
         JSON.generate(
           name: 'dprint-plugin-ruby', version: VERSION, configKey: 'ruby', helpUrl: URL,
           configSchemaUrl: "#{URL}/releases/latest/download/schema.json",
@@ -39,9 +39,9 @@ module DprintRuby
       end
 
       # Returns the license text.
-      def license_text(*) = @license
+      def license_text = @license
 
-      # Stores the configuration +id+.
+      # Stores the configuration +id+ from the +json+ text of dprint.
       def register_config(id, json)
         config = JSON.parse(json)
         @configurations[id] = Configuration.new(global: config['global'] || {}, plugin: config['plugin'] || {})
@@ -49,34 +49,34 @@ module DprintRuby
       end
 
       # Forgets the configuration +id+.
-      def release_config(id, *)
+      def release_config(id)
         @configurations.delete(id)
         @formatters.delete(id)
         0
       end
 
       # Lists the problems in the configuration +id+.
-      def config_diagnostics(id, *) = JSON.generate(@configurations.fetch(id).diagnostics)
+      def config_diagnostics(id) = JSON.generate(@configurations.fetch(id).diagnostics)
 
       # Shows the settings of the configuration +id+.
-      def resolved_config(id, *) = JSON.generate(@configurations.fetch(id).resolved)
+      def resolved_config(id) = JSON.generate(@configurations.fetch(id).resolved)
 
       # Lists the files that RuboCop inspects by default.
-      def file_matching(*)
+      def file_matching
         patterns = RuboCop::ConfigLoader.default_configuration.for_all_cops['Include'].map { |item| File.basename(item) }
         globs, names = patterns.partition { |item| item.start_with?('*') }
         extensions = globs.filter_map { |item| item[/\A\*\.(\w+)\z/, 1] } - AMBIGUOUS_EXTENSIONS
         JSON.generate(fileExtensions: extensions, fileNames: names)
       end
 
-      # Stores the settings that apply to the next file only.
-      def override_config(_, json)
+      # Stores the settings in +json+, which apply to the next file only.
+      def override_config(json)
         @override = JSON.parse(json)
         0
       end
 
-      # Stores the path of the next file.
-      def file_path(_, path)
+      # Stores the +path+ of the next file.
+      def file_path(path)
         @path = path.dup.force_encoding(Encoding::UTF_8)
         0
       end
@@ -88,21 +88,18 @@ module DprintRuby
 
         @formatted_text = formatter(id).format(@path, source)
         @formatted_text.b == bytes.b ? UNCHANGED : CHANGED
-      rescue Formatter::Error => e
-        @error_text = e.message
-        FAILED
       rescue StandardError, SystemStackError, ScriptError => e
-        @error_text = "#{e.class}: #{e.message}\n#{e.backtrace&.first(5)&.join("\n")}"
+        @error_text = e.is_a?(Formatter::Error) ? e.message : e.full_message(highlight: false)
         FAILED
       ensure
         @override = {}
       end
 
       # Returns the text that #format produced.
-      def formatted_text(*) = @formatted_text
+      attr_reader :formatted_text
 
       # Returns the reason why #format failed.
-      def error_text(*) = @error_text
+      attr_reader :error_text
 
       private
 

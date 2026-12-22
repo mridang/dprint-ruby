@@ -9,16 +9,21 @@ module DprintRuby
     class Error < StandardError; end
 
     # Gives the runner one configuration for every file.
-    Store = Struct.new(:config) do
-      # The configuration for a file.
-      def for_file(*) = config
-      # The configuration for a directory.
-      def for_dir(*) = config
+    class Store
+      # Stores +config+.
+      def initialize(config)
+        @config = config
+      end
+
+      # The configuration for the file at +path+.
+      def for_file(path) = path && @config
+      # The configuration for the folder at +path+.
+      def for_dir(path) = path && @config
       # The configuration for the working directory.
-      def for_pwd = config
+      def for_pwd = @config
     end
 
-    # Creates a formatter for a Configuration.
+    # Creates a formatter for a Configuration, +configuration+.
     def initialize(configuration)
       @configuration = configuration.rubocop
       super(configuration.options.merge(cache: 'false', raise_cop_error: false), Store.new(@configuration))

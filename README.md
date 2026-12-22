@@ -1,6 +1,6 @@
 # dprint-ruby
 
-dprint-ruby is a [dprint](https://dprint.dev) plugin that formats Ruby code with [RuboCop](https://rubocop.org). The plugin is a WebAssembly file that contains Ruby and RuboCop's own source, so it formats like `rubocop -x` and needs no Ruby on the machine that runs it.
+dprint-ruby is a [dprint](https://dprint.dev) plugin that formats Ruby code with [RuboCop](https://rubocop.org). The plugin is a WebAssembly file that contains Ruby and RuboCop's own source, so it gives the same text as the `rubocop` command and needs no Ruby on the machine that runs it.
 
 ## Usage
 
@@ -20,22 +20,40 @@ Add the plugin to your dprint configuration. Replace `<version>` with a release 
 dprint fmt
 ```
 
-The plugin runs the layout rules of RuboCop 1.93.0. It does not run the other rules.
+The plugin contains RuboCop 1.93.0 with all its rules.
 
 ## Configuration
 
-The plugin reads dprint's `lineWidth`, `indentWidth` and `useTabs` settings. The `ruby` section takes the `AllCops` section and the layout rules of a `.rubocop.yml` file, and wins over the global settings. The plugin cannot read files, so it does not see a `.rubocop.yml`.
+The `ruby` section takes the same sections as a `.rubocop.yml` file. RuboCop itself loads and validates them, so the defaults and the error messages are the same.
 
 ```json
 {
   "ruby": {
-    "AllCops": { "TargetRubyVersion": "3.4" },
-    "Layout/LineLength": { "Max": 100 }
+    "autocorrect": "layout",
+    "AllCops": { "TargetRubyVersion": "3.4", "NewCops": "enable" },
+    "Layout/LineLength": { "Max": 100 },
+    "Style/StringLiterals": { "EnforcedStyle": "double_quotes" }
   }
 }
 ```
 
-dprint has no decimal numbers, so write the Ruby version as text. The default version is the default of RuboCop, which is 2.7.
+The `autocorrect` setting selects the rules that change the code.
+
+| Value | Same as | Rules |
+| --- | --- | --- |
+| `layout` (default) | `rubocop -x` | The layout rules |
+| `safe` | `rubocop -a` | All rules with a safe correction |
+| `all` | `rubocop -A` | All rules with a correction |
+
+The plugin also reads the `lineWidth`, `indentWidth` and `useTabs` settings of dprint. The `ruby` section wins over them.
+
+A dprint plugin cannot read files, and JSON has fewer types than YAML. These are the differences from a `.rubocop.yml` file:
+
+- The plugin does not read `.rubocop.yml`. Copy its sections into the `ruby` section.
+- `inherit_from`, `inherit_gem`, `require` and `plugins` give an error, because they load other files or gems. Rules from gems such as `rubocop-rails` are not available.
+- Write `TargetRubyVersion` as text. Without it, RuboCop uses 2.7, because the plugin cannot read the version from a gemspec or a `.ruby-version` file.
+- Write a regular expression as text with its YAML tag, for example `"!ruby/regexp /^test/"`.
+- A relative path in `Include` or `Exclude` matches in every folder, because the plugin does not know the project folder.
 
 ## Building
 

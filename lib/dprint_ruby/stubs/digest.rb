@@ -4,7 +4,7 @@
 module Digest
   # Replaces the SHA-1 digest.
   class SHA1
-    # Returns the text itself.
+    # Returns the +text+ itself.
     def self.hexdigest(text) = text.b
   end
 end

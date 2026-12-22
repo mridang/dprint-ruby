@@ -3,24 +3,107 @@ module DprintRuby
 
   class Configuration
     PATH: String
+    GLOBAL_KEYS: Array[String]
+    MODES: Hash[String, Hash[Symbol, untyped]]
+    UNSUPPORTED: Array[String]
+
+    module MemoryFile : Object
+      @memory_file: String
+
+      attr_writer memory_file: String
+
+      private
+
+      def read_file: (String path) -> String
+    end
 
     attr_reader rubocop: untyped
     attr_reader diagnostics: Array[Hash[String, String]]
 
     @global: Hash[String, untyped]
     @plugin: Hash[String, untyped]
-    @known_plugin: Hash[String, untyped]
 
     def initialize: (?global: Hash[String, untyped], ?plugin: Hash[String, untyped]) -> void
     def with: (Hash[String, untyped] override) -> Configuration
+    def options: () -> Hash[Symbol, untyped]
     def resolved: () -> Hash[String, untyped]
 
     private
 
     def build: () -> untyped
+    def check_plugin: () -> void
     def from_global: () -> Hash[String, untyped]
-    def known_plugin: () -> Hash[String, untyped]
-    def all_cops: (Hash[String, untyped] section) -> Hash[String, untyped]
-    def diagnose: (String property, String message) -> untyped
+    def section: (untyped values) -> untyped
+    def regexps: (untyped value) -> untyped
+    def anywhere: (String pattern) -> String
+    def diagnose: (String property, String message) -> void
+  end
+
+  class Formatter < RuboCop::Runner
+    class Error < StandardError
+    end
+
+    class Store
+      @config: untyped
+
+      def initialize: (untyped config) -> void
+      def for_file: (String path) -> untyped
+      def for_dir: (String path) -> untyped
+      def for_pwd: () -> untyped
+    end
+
+    @configuration: untyped
+
+    def initialize: (Configuration configuration) -> void
+    def format: (String path, String source) -> String
+
+    private
+
+    def do_inspection_loop: (*untyped) -> untyped
+    def finalize_corrections: (untyped file, untyped original, String? corrected) -> void
+    def syntax_errors: (untyped processed) -> String
+  end
+
+  module Plugin
+    UNCHANGED: Integer
+    CHANGED: Integer
+    FAILED: Integer
+    URL: String
+    AMBIGUOUS_EXTENSIONS: Array[String]
+
+    self.@configurations: Hash[Integer, Configuration]
+    self.@formatters: Hash[Integer, Formatter]
+    self.@override: Hash[String, untyped]
+    self.@license: String
+    self.@path: String
+    self.@formatted_text: String
+    self.@error_text: String
+
+    attr_writer self.license: String
+
+    def self.plugin_info: () -> String
+    def self.license_text: () -> String
+    def self.register_config: (Integer id, String json) -> Integer
+    def self.release_config: (Integer id) -> Integer
+    def self.config_diagnostics: (Integer id) -> String
+    def self.resolved_config: (Integer id) -> String
+    def self.file_matching: () -> String
+    def self.override_config: (String json) -> Integer
+    def self.file_path: (String path) -> Integer
+    def self.format: (Integer id, String bytes) -> Integer
+    attr_reader self.formatted_text: String
+    attr_reader self.error_text: String
+
+    private
+
+    def self.formatter: (Integer id) -> Formatter
+  end
+
+  module Boot
+    UNAVAILABLE: Array[Symbol]
+
+    def self?.load_constants: (Module mod, ?untyped seen) -> void
+    def self?.path: (Module mod) -> String
+    def self?.warm_up: () -> void
   end
 end

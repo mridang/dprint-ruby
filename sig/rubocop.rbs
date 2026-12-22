@@ -1,0 +1,45 @@
+# The parts of RuboCop, Parser, Prism and Rainbow that the plugin uses.
+module RuboCop
+  class Error < StandardError
+  end
+
+  class ConfigLoader
+    def self.memory_file=: (String content) -> String
+    def self.load_file: (String path) -> untyped
+    def self.merge_with_default: (untyped config, String path) -> untyped
+    def self.default_configuration: () -> untyped
+  end
+
+  class Runner
+    class InfiniteCorrectionLoop < StandardError
+    end
+
+    @options: Hash[Symbol, untyped]
+    @errors: Array[String]
+
+    def initialize: (Hash[Symbol, untyped] options, untyped config_store) -> void
+    def file_offenses: (String path) -> untyped
+    def do_inspection_loop: (*untyped) -> untyped
+  end
+
+  module Cop
+  end
+
+  module AST
+  end
+
+  module Ext
+  end
+end
+
+module Parser
+end
+
+module Prism
+end
+
+module Rainbow
+  module StringUtils
+    def self.uncolor: (String text) -> String
+  end
+end

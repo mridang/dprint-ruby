@@ -8,7 +8,7 @@ class PluginTest < Minitest::Test
 
   def setup
     Plugin.register_config(1, '{"global":{},"plugin":{}}')
-    Plugin.file_path(0, '/a.rb')
+    Plugin.file_path('/a.rb')
   end
 
   def teardown
@@ -50,7 +50,7 @@ class PluginTest < Minitest::Test
 
   def test_an_override_applies_to_one_file
     source = "def a\n  1\nend\n"
-    Plugin.override_config(0, '{"indentWidth":4}')
+    Plugin.override_config('{"indentWidth":4}')
 
     assert_equal Plugin::CHANGED, Plugin.format(1, source)
     assert_equal Plugin::UNCHANGED, Plugin.format(1, source)

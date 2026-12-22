@@ -28,6 +28,10 @@ class DprintFmtTest < Minitest::Test
     assert_equal "a( 1 )\n", fmt("a(1)\n", 'Layout/SpaceInsideParens' => { 'EnforcedStyle' => 'space' }).first
   end
 
+  def test_corrects_the_style
+    assert_equal "a = 'b'\n", fmt("a = \"b\"\n", 'autocorrect' => 'all', 'Style/FrozenStringLiteralComment' => { 'Enabled' => false }).first
+  end
+
   def test_parses_the_configured_ruby_version
     source = "a = [1, 2].map { it + 1 }\ndef b(c:, d:) = e(c:, d:)\n"
 

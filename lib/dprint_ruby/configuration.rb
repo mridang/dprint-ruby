@@ -36,6 +36,8 @@ module DprintRuby
     attr_reader :diagnostics
 
     # Builds the configuration from the +global+ and +plugin+ sections of dprint.
+    #
+    # :call-seq: new(global, plugin)
     def initialize(global: {}, plugin: {})
       @global = global
       @plugin = plugin
@@ -45,8 +47,8 @@ module DprintRuby
 
     # A copy in which the keys of +override+ win.
     def with(override)
-      global, plugin = override.partition { |key, _| GLOBAL_KEYS.include?(key) }.map(&:to_h)
-      self.class.new(global: @global.merge(global), plugin: @plugin.merge(plugin))
+      global = override.slice(*GLOBAL_KEYS)
+      self.class.new(global: @global.merge(global), plugin: @plugin.merge(override.except(*GLOBAL_KEYS)))
     end
 
     # The options for the RuboCop runner.
@@ -56,7 +58,7 @@ module DprintRuby
 
     # The settings that are not RuboCop defaults.
     def resolved
-      sections = @plugin.except('autocorrect', *UNSUPPORTED).to_h { |key, value| [key, section(value)] }
+      sections = @plugin.except('autocorrect', *UNSUPPORTED).transform_values { |value| section(value) }
       from_global.merge(sections) do |_, from_global, from_plugin|
         from_plugin.is_a?(Hash) ? from_global.merge(from_plugin) : from_plugin
       end
@@ -85,7 +87,7 @@ module DprintRuby
     end
 
     def from_global
-      settings = {}
+      settings = {} # : Hash[String, untyped]
       settings['Layout/LineLength'] = { 'Max' => @global['lineWidth'] } if @global['lineWidth']
       settings['Layout/IndentationWidth'] = { 'Width' => @global['indentWidth'] } if @global['indentWidth']
       settings['Layout/IndentationStyle'] = { 'EnforcedStyle' => 'tabs' } if @global['useTabs']
