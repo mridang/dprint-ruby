@@ -2,10 +2,12 @@
 
 require 'rubocop'
 
-# RuboCop looks for these folders in the project, but the plugin does not know the project folder.
+# RuboCop looks for the excluded folders in the project, but the plugin does not know the project folder.
 RuboCop::ConfigLoader.default_configuration.tap do |defaults|
   defaults.for_all_cops['Exclude'].clear
-  defaults['Style/NumericPredicate']['Exclude'].replace(['**/spec/**/*'])
+  defaults.to_h.values.grep(Hash).filter_map { |section| section['Exclude'] }.each do |paths|
+    paths.map! { |path| path.delete_prefix(File.join(Dir.pwd, '')).sub(%r{\A(?!\*\*/)}, '**/') }
+  end
 end
 
 module DprintRuby

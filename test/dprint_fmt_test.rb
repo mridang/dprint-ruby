@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'test_helper'
+require 'fileutils'
 require 'json'
 require 'open3'
 require 'tmpdir'
@@ -9,14 +10,15 @@ require 'tmpdir'
 class DprintFmtTest < Minitest::Test
   ROOT = File.expand_path('..', __dir__)
 
-  def fmt(source, config = {})
+  def fmt(source, config = {}, path = 'a.rb')
     Dir.mktmpdir do |dir|
       settings = { 'plugins' => ["#{ROOT}/build/ruby.wasm"], 'ruby' => config }
       File.write("#{dir}/dprint.json", JSON.generate(settings))
-      File.binwrite("#{dir}/a.rb", source)
+      FileUtils.mkdir_p(File.dirname("#{dir}/#{path}"))
+      File.binwrite("#{dir}/#{path}", source)
       environment = { 'DPRINT_CACHE_DIR' => "#{ROOT}/build/dprint-cache" }
       output, status = Open3.capture2e(environment, ENV.fetch('DPRINT'), 'fmt', chdir: dir)
-      [File.binread("#{dir}/a.rb").force_encoding(Encoding::UTF_8), status.success?, output]
+      [File.binread("#{dir}/#{path}").force_encoding(Encoding::UTF_8), status.success?, output]
     end
   end
 
@@ -32,6 +34,14 @@ class DprintFmtTest < Minitest::Test
     config = { 'autocorrect' => 'all', 'Style/FrozenStringLiteralComment' => { 'Enabled' => false } }
 
     assert_equal "puts 'b'\n", fmt("puts \"b\"\n", config).first
+  end
+
+  def test_uses_the_default_excludes_of_the_rules
+    source = "class A # rubocop:disable Style/Documentation\n  def b; end\nend\n"
+    config = { 'autocorrect' => 'safe', 'Style/FrozenStringLiteralComment' => { 'Enabled' => false } }
+
+    assert_equal "class A\n  def b; end\nend\n", fmt(source, config, 'test/a.rb').first
+    assert_equal source, fmt(source, config).first
   end
 
   def test_parses_the_configured_ruby_version
