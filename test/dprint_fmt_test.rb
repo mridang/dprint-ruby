@@ -29,7 +29,9 @@ class DprintFmtTest < Minitest::Test
   end
 
   def test_corrects_the_style
-    assert_equal "puts 'b'\n", fmt("puts \"b\"\n", 'autocorrect' => 'all', 'Style/FrozenStringLiteralComment' => { 'Enabled' => false }).first
+    config = { 'autocorrect' => 'all', 'Style/FrozenStringLiteralComment' => { 'Enabled' => false } }
+
+    assert_equal "puts 'b'\n", fmt("puts \"b\"\n", config).first
   end
 
   def test_parses_the_configured_ruby_version
