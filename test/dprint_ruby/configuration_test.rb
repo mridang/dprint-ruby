@@ -63,6 +63,17 @@ class ConfigurationTest < Minitest::Test
     refute rubocop.file_to_exclude?('/tmp/project/a.rb')
   end
 
+  # The rules that RuboCop does not use in these files by default.
+  { 'Style/Documentation' => 'test/a.rb', 'Style/OneClassPerFile' => 'spec/a.rb', 'Style/NumericPredicate' => 'spec/a.rb',
+    'Metrics/BlockLength' => 'a.gemspec', 'Style/IpAddresses' => 'Gemfile' }.each do |name, path|
+    define_method("test_does_not_use_#{name}_in_#{path}") do
+      cop = RuboCop::Cop::Registry.global.find_by_cop_name(name).new(rubocop)
+
+      assert cop.excluded_file?("/home/me/project/#{path}")
+      refute cop.excluded_file?('/home/me/project/lib/a.rb')
+    end
+  end
+
   def test_excludes_a_relative_path_in_any_folder
     assert rubocop({ 'AllCops' => { 'Exclude' => ['db/schema.rb'] } }).file_to_exclude?('/home/me/project/db/schema.rb')
   end
