@@ -52,9 +52,13 @@ A dprint plugin cannot read files, and JSON has fewer types than YAML. These are
 - The plugin does not read `.rubocop.yml`. Copy its sections into the `ruby` section.
 - `inherit_from`, `inherit_gem`, `require` and `plugins` give an error, because they load other files or gems. Rules from gems such as `rubocop-rails` are not available.
 - Write `TargetRubyVersion` as text. Without it, RuboCop uses 2.7, because the plugin cannot read the version from a gemspec or a `.ruby-version` file.
-- Write a regular expression as text with its YAML tag, for example `"!ruby/regexp /^test/"`.
+- JSON has no regular expressions. Patterns such as `AllowedPatterns` accept text, but `Exclude` accepts only file patterns.
 - A relative path in `Include` or `Exclude` matches in every folder, because the plugin does not know the project folder.
 - RuboCop skips `node_modules`, `tmp`, `vendor` and `.git` in the project by default. Here, use the `excludes` setting of dprint for them.
+
+## Limits
+
+The prebuilt Ruby can save only 24 KB of its call stack. dprint reports a critical error for a file with an expression that is nested too deeply, for example a chain of more than 25 method calls or 50 nested arrays. Exclude such a file in dprint.
 
 ## Building
 
@@ -66,7 +70,11 @@ bundle exec rake wasm
 bundle exec rake test
 ```
 
-Ruby is not copied into this repository. The build downloads a pinned Ruby 4.0 for WebAssembly from [ruby.wasm](https://github.com/ruby/ruby.wasm), applies `patches/ruby.patch`, and links it with `ext/dprint_ruby/plugin.c`. The patch lets Ruby save a call stack of any size, which deeply nested code needs. Binaryen then rewrites and optimizes the module. Last, Wasmtime loads RuboCop once and saves the memory, so dprint starts the plugin with RuboCop already loaded.
+The build does not compile Ruby. It downloads the prebuilt library from [ruby.wasm](https://github.com/ruby/ruby.wasm) and does these steps:
+
+1. Clang links the library with the Ruby extensions that RuboCop needs and with `ext/dprint_ruby/plugin.c`, which has the functions that dprint calls.
+2. Binaryen rewrites the module so that Ruby can save its call stack, and optimizes it.
+3. Wasmtime loads RuboCop once and saves the memory, so dprint starts the plugin with RuboCop already loaded.
 
 ## License
 

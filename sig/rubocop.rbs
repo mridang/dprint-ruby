@@ -1,34 +1,28 @@
-# The parts of RuboCop, Parser, Prism and Rainbow that the plugin uses.
+# The parts of other gems that the plugin uses.
 module RuboCop
-  class Error < StandardError
+  class ValidationError < StandardError
+  end
+
+  class Config
+    def self.create: (Hash[String, untyped] hash, String path) -> untyped
   end
 
   class ConfigLoader
-    def self.memory_file=: (String content) -> String
-    def self.load_file: (String path) -> untyped
     def self.merge_with_default: (untyped config, String path) -> untyped
     def self.default_configuration: () -> untyped
   end
 
-  class Runner
-    class InfiniteCorrectionLoop < StandardError
+  class ConfigStore
+  end
+
+  module Lsp
+    class StdinRunner
+      attr_reader formatted_source: String
+      attr_reader processed_source: untyped
+
+      def initialize: (ConfigStore store) -> void
+      def run: (String path, String source, Hash[Symbol, untyped] options) -> void
     end
-
-    @options: Hash[Symbol, untyped]
-    @errors: Array[String]
-
-    def initialize: (Hash[Symbol, untyped] options, untyped config_store) -> void
-    def file_offenses: (String path) -> untyped
-    def do_inspection_loop: (*untyped) -> untyped
-  end
-
-  module Cop
-  end
-
-  module AST
-  end
-
-  module Ext
   end
 end
 

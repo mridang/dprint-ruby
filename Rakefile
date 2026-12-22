@@ -9,7 +9,6 @@ require 'rake/testtask'
 require 'rubocop/rake_task'
 require 'steep/rake_task'
 require 'tmpdir'
-require 'zlib'
 require_relative 'lib/dprint_ruby/version'
 
 RuboCop::RakeTask.new(:rubocop)
@@ -55,6 +54,8 @@ DOWNLOADS = {
                   '6c24914c201019e8b39ee132d02dd96ff79e50a515621a6927b44cbcde5d9766'],
   'libyaml' => ["#{GITHUB}/yaml/libyaml/releases/download/0.2.5/yaml-0.2.5.tar.gz",
                 'c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4'],
+  'zlib' => ["#{GITHUB}/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
+             '9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23'],
   'wasi-sdk' => {
     'arm64-darwin' => ["#{GITHUB}/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-arm64-macos.tar.gz",
                        '257b6c4cf1fa06006418c59e7c53a5ccf7d7020a8f18698ddef5550c17db3109'],
@@ -84,12 +85,8 @@ DOWNLOADS = {
 CACHE = File.join(ENV.fetch('XDG_CACHE_HOME', File.expand_path('~/.cache')), 'dprint-ruby')
 OBJECTS = File.expand_path('build/objects', __dir__)
 
-# The folder of an unpacked download. A new version or a changed patch gets a new folder.
-def tool(name)
-  patch = "patches/#{name}.patch"
-  key = Digest::SHA256.hexdigest([pinned(name), File.exist?(patch) ? File.read(patch) : ''].join("\n"))[0, 12]
-  "#{CACHE}/#{name}-#{key}"
-end
+# The folder of an unpacked download. A new version gets a new folder.
+def tool(name) = "#{CACHE}/#{name}-#{pinned(name).last[0, 12]}"
 
 # The URL and the checksum of a download for this computer.
 def pinned(name)
@@ -112,8 +109,6 @@ def unpack(name)
   FileUtils.mkdir_p(CACHE)
   Dir.mktmpdir(name, CACHE) do |dir|
     extract(download(name, dir), FileUtils.mkdir("#{dir}/content").first)
-    patch = File.expand_path("patches/#{name}.patch")
-    sh 'patch', '-s', '-p1', '-d', "#{dir}/content", '-i', patch if File.exist?(patch)
     File.rename("#{dir}/content", tool(name))
   end
 end
@@ -136,27 +131,34 @@ def plugin_gems
   names.map { |name| Gem.loaded_specs.fetch(name) { Gem::Specification.find_by_name(name) } }
 end
 
-# Every C file of the plugin with its extra compiler flags.
-def c_sources # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
-  ruby = tool('ruby')
-  yaml = tool('libyaml')
-  racc = plugin_gems.find { |spec| spec.name == 'racc' }.full_gem_path
-  unicode = "-I#{Dir["#{ruby}/enc/unicode/1*"].first}"
-  sources = { 'ext/dprint_ruby/plugin.c' => [], "#{racc}/ext/racc/cparse/cparse.c" => [] }
-  %w[stringio/stringio strscan/strscan json/parser/parser monitor/monitor date/date_core date/date_parse
-     date/date_strftime date/date_strptime].each { |name| sources["#{ruby}/ext/#{name}.c"] = [] }
-  sources["#{ruby}/ext/json/generator/generator.c"] = ['-DJSON_GENERATOR']
-  Dir["#{ruby}/ext/psych/*.c"].each { |file| sources[file] = ["-I#{ruby}/ext/psych", "-I#{yaml}/include"] }
+# The C files of the libraries and extensions that need their own compiler flags.
+def library_sources
+  ruby, yaml, zlib = %w[ruby libyaml zlib].map { |name| tool(name) }
   version = ['-DYAML_VERSION_MAJOR=0', '-DYAML_VERSION_MINOR=2', '-DYAML_VERSION_PATCH=5', '-DYAML_VERSION_STRING="0.2.5"']
-  Dir["#{yaml}/src/*.c"].each { |file| sources[file] = ["-I#{yaml}/include", *version] }
-  %w[encdb utf_16be utf_16le utf_32be utf_32le iso_8859_1 windows_1252 shift_jis euc_jp windows_31j].each do |name|
-    sources["#{ruby}/enc/#{name}.c"] = ['-DONIG_ENC_REGISTER=rb_enc_register', "-I#{ruby}/enc", unicode]
-  end
-  %w[transdb utf_16_32 single_byte].each { |name| sources["#{ruby}/enc/trans/#{name}.c"] = ["-I#{ruby}/enc"] }
-  # These two replace files of the prebuilt Ruby, which can save only 24 KB of stack.
-  sources["#{ruby}/wasm/setjmp.c"] = ['-DWASM_SETJMP_STACK_BUFFER_SIZE=24576', '-DNDEBUG']
-  sources["#{ruby}/wasm/machine.c"] = ['-DWASM_SCAN_STACK_BUFFER_SIZE=8388608']
-  sources
+  { "#{yaml}/src/*.c" => ["-I#{yaml}/include", *version],
+    "#{ruby}/ext/psych/*.c" => ["-I#{ruby}/ext/psych", "-I#{yaml}/include"],
+    "#{zlib}/*.c" => ['-DHAVE_UNISTD_H'],
+    "#{ruby}/ext/zlib/zlib.c" => ["-I#{zlib}", '-DHAVE_TYPE_Z_CRC_T'],
+    "#{ruby}/ext/digest/{digest,sha1/sha1,sha1/sha1init}.c" => ["-I#{ruby}/ext/digest"],
+    "#{ruby}/ext/json/generator/generator.c" => ['-DJSON_GENERATOR'] }
+end
+
+# The C files of the encodings of Ruby that the prebuilt library does not have.
+def encoding_sources
+  enc = "#{tool('ruby')}/enc"
+  names = %w[encdb utf_16be utf_16le utf_32be utf_32le iso_8859_1 windows_1252 shift_jis euc_jp windows_31j]
+  { "#{enc}/{#{names.join(',')}}.c" => ['-DONIG_ENC_REGISTER=rb_enc_register', "-I#{enc}", "-I#{Dir["#{enc}/unicode/1*"].first}"],
+    "#{enc}/trans/{transdb,utf_16_32,single_byte}.c" => ["-I#{enc}"] }
+end
+
+# Every C file of the plugin with its extra compiler flags.
+def c_sources
+  extensions = %w[stringio/stringio strscan/strscan json/parser/parser monitor/monitor date/date_core date/date_parse
+                  date/date_strftime date/date_strptime]
+  racc = plugin_gems.find { |spec| spec.name == 'racc' }.full_gem_path
+  { 'ext/dprint_ruby/plugin.c' => [], "#{racc}/ext/racc/cparse/cparse.c" => [],
+    "#{tool('ruby')}/ext/{#{extensions.join(',')}}.c" => [], **library_sources, **encoding_sources }
+    .flat_map { |pattern, flags| Dir[pattern].map { |file| [file, flags] } }
 end
 
 EMULATED = %w[mman signal getpid process-clocks].freeze
@@ -177,8 +179,8 @@ def write_headers
 end
 
 desc 'Compile and link Ruby with the plugin interface'
-file 'build/ruby-core.wasm' => ['ext/dprint_ruby/plugin.c', 'patches/ruby.patch', 'Gemfile', 'Rakefile',
-                                *%w[ruby ruby-wasm libyaml wasi-sdk binaryen].map { |name| "unpack:#{name}" }] do |task|
+file 'build/ruby-core.wasm' => ['ext/dprint_ruby/plugin.c', 'Gemfile', 'Rakefile',
+                                *%w[ruby ruby-wasm libyaml zlib wasi-sdk binaryen].map { |name| "unpack:#{name}" }] do |task|
   next if File.exist?(task.name) && task.sources.none? { |path| File.exist?(path) && File.mtime(path) > File.mtime(task.name) }
 
   write_headers
@@ -202,26 +204,27 @@ end
 
 # Collects the license texts of everything in the plugin.
 def licenses
-  files = ['LICENSE', *%w[COPYING BSDL LEGAL].map { |name| "#{tool('ruby')}/#{name}" }, "#{tool('libyaml')}/License"]
+  files = ['LICENSE', *%w[COPYING BSDL LEGAL].map { |name| "#{tool('ruby')}/#{name}" },
+           "#{tool('libyaml')}/License", "#{tool('zlib')}/LICENSE"]
   gems = plugin_gems.flat_map { |spec| Dir["#{spec.full_gem_path}/{LICENSE,MIT-LICENSE,COPYING}*"].first(1) }
   (files + gems).map { |file| "#{file.sub(%r{\A(#{CACHE}|.*/gems)/}, '').sub(/-\h{12}/, '')}\n\n#{File.read(file)}" }.join("\n\n")
 end
 
 # Copies everything that the plugin loads during the build into +root+.
 def fill_root(root)
-  FileUtils.mkdir_p(["#{root}/usr/local/lib", "#{root}/gems", "#{root}/tmp"])
+  FileUtils.mkdir_p(["#{root}/usr/local/lib", "#{root}/tmp"])
   FileUtils.cp_r("#{tool('ruby-wasm')}/usr/local/lib/ruby", "#{root}/usr/local/lib/ruby")
   FileUtils.cp_r('lib', "#{root}/plugin")
   File.write("#{root}/plugin/LICENSES", licenses)
-  plugin_gems.each { |spec| FileUtils.cp_r(spec.full_gem_path, "#{root}/gems/#{spec.full_name}") }
-  prepare_gems("#{root}/gems")
+  plugin_gems.each { |spec| install_gem(spec, "#{root}/usr/local/lib/ruby/gems/4.0.0") }
 end
 
-# Makes the copied gems work in WebAssembly.
-def prepare_gems(dir)
-  # Ruby finds these files, compiled for this computer, before the extensions in the module.
-  FileUtils.rm_f(Dir["#{dir}/**/*.{so,bundle}"])
-  Dir["#{dir}/**/*.gz"].each { |path| File.binwrite("#{path}.raw", Zlib.gunzip(File.binread(path))) }
+# Copies a gem without its compiled files, because the module has its own extensions.
+def install_gem(spec, home)
+  FileUtils.cp_r(spec.full_gem_path, "#{home}/gems/#{spec.full_name}")
+  FileUtils.rm_f(Dir["#{home}/gems/#{spec.full_name}/**/*.{so,bundle}"])
+  copy = spec.dup.tap { |gem| gem.extensions = [] }
+  File.write("#{home}/specifications/#{spec.full_name}.gemspec", copy.to_ruby)
 end
 
 desc 'Build build/ruby.wasm, the dprint plugin'

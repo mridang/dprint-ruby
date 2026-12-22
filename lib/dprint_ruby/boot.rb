@@ -5,53 +5,35 @@
 
 ENV['HOME'] = '/'
 require 'rubygems'
-
-require 'kernel'
-require 'dir'
-
-stubs = $LOAD_PATH.shift
-Dir['/gems/*/lib'].each { |path| $LOAD_PATH.unshift(path) }
-$LOAD_PATH.unshift(stubs)
+# WebAssembly has no sockets or processes. RuboCop names these libraries, but the plugin does not use them.
+$LOADED_FEATURES.push('socket.rb', 'io/wait.rb', 'parallel.rb')
 
 require_relative 'plugin'
-%w[27 30 31 32 33].each { |version| require "parser/ruby#{version}" }
-require 'prism'
 require 'prism/translation/parser'
+%w[27 30 31 32 33].each { |version| require "parser/ruby#{version}" }
 
 # A dprint plugin that formats Ruby code with RuboCop.
 module DprintRuby
-  # Loads the constants that Ruby would load at their first use.
-  module Boot
-    # Constants that need libraries the plugin does not have.
-    UNAVAILABLE = %i[Ripper RubyParser].freeze
+  # Loads the constants below +mod+ that Ruby would load at their first use.
+  def self.load_constants(mod)
+    mod.constants(false).each do |name|
+      # These two need gems that the plugin does not have.
+      next if %i[Ripper RubyParser].include?(name)
 
-    module_function
-
-    # Loads every constant below +mod+. The modules in +seen+ are already loaded.
-    def load_constants(mod, seen = Set.new.compare_by_identity)
-      return unless seen.add?(mod)
-
-      (mod.constants(false) - UNAVAILABLE).each do |name|
-        value = mod.const_get(name, false)
-        load_constants(value, seen) if value.is_a?(Module) && path(value).start_with?("#{path(mod)}::")
-      end
-    end
-
-    # Some classes define their own +name+ method, so this calls the original one for +mod+.
-    def path(mod) = Module.instance_method(:name).bind_call(mod).to_s
-
-    # Formats a small file with each parser, which fills the caches of RuboCop.
-    def warm_up
-      [nil, 2.7, 3.3, 3.4, 4.0].each do |version|
-        settings = { 'autocorrect' => 'all', 'AllCops' => { 'TargetRubyVersion' => version }.compact }
-        configuration = Configuration.new(plugin: settings)
-        Formatter.new(configuration).format('/a.rb', "def a( b )\n[b,{c: 1 }] # é\n end\n")
-      end
+      value = mod.const_get(name, false)
+      load_constants(value) if value.is_a?(Module) && value.to_s == "#{mod}::#{name}"
     end
   end
 
-  [RuboCop::Cop, RuboCop::AST, RuboCop::Ext, Parser, Prism].each { |mod| Boot.load_constants(mod) }
-  Boot.warm_up
-  Plugin.license = File.read('/plugin/LICENSES')
+  [RuboCop::Cop, RuboCop::AST, RuboCop::Ext, Parser, Prism].each { |mod| load_constants(mod) }
+  Plugin.license_text = File.read('/plugin/LICENSES')
+
+  # Formats a small file with each parser, which fills the caches of RuboCop.
+  %w[2.7 3.3 3.4 4.0].each do |version|
+    Plugin.register_config(0, JSON.generate(plugin: { autocorrect: 'all', AllCops: { TargetRubyVersion: version } }))
+    Plugin.file_path('/a.rb')
+    Plugin.format(0, "def a( b )\n[b,{c: 1 }] # é\n end\n")
+  end
+  Plugin.release_config(0)
 end
 4.times { GC.start }

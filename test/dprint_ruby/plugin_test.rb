@@ -1,19 +1,23 @@
 # frozen_string_literal: true
 
 require_relative '../test_helper'
+require 'open3'
+require 'tmpdir'
 require_relative '../../lib/dprint_ruby/plugin'
 
 class PluginTest < Minitest::Test
   Plugin = DprintRuby::Plugin
 
   def setup
-    Plugin.register_config(1, '{"global":{},"plugin":{}}')
-    Plugin.file_path('/a.rb')
+    register({})
+    Plugin.file_path('/project/a.rb')
   end
 
   def teardown
     Plugin.release_config(1)
   end
+
+  def register(plugin) = Plugin.register_config(1, JSON.generate(global: {}, plugin: plugin))
 
   def test_describes_itself
     info = JSON.parse(Plugin.plugin_info)
@@ -38,14 +42,20 @@ class PluginTest < Minitest::Test
     assert_equal Plugin::UNCHANGED, Plugin.format(1, "a(1)\n")
   end
 
+  def test_leaves_an_excluded_file_unchanged
+    register('AllCops' => { 'Exclude' => ['project/**/*'] })
+
+    assert_equal Plugin::UNCHANGED, Plugin.format(1, "a( 1 )\n")
+  end
+
   def test_reports_a_syntax_error
     assert_equal Plugin::FAILED, Plugin.format(1, "def a(\n")
-    refute_empty Plugin.error_text
+    assert_match(%r{/project/a\.rb:\d+}, Plugin.error_text)
   end
 
   def test_reports_invalid_utf8
     assert_equal Plugin::FAILED, Plugin.format(1, "a = \"\xff\"\n")
-    assert_equal 'The file is not valid UTF-8', Plugin.error_text
+    refute_empty Plugin.error_text
   end
 
   def test_an_override_applies_to_one_file
@@ -57,8 +67,35 @@ class PluginTest < Minitest::Test
   end
 
   def test_lists_the_problems_of_a_configuration
-    Plugin.register_config(1, '{"global":{},"plugin":{"Nope":{}}}')
+    assert_equal '[]', Plugin.config_diagnostics(1)
+    register('Nope' => {})
 
     assert_match(/Nope/, JSON.parse(Plugin.config_diagnostics(1)).first['message'])
+  end
+
+  def test_shows_the_settings
+    register('Layout/LineLength' => { 'Max' => 80 })
+
+    assert_equal({ 'Layout/LineLength' => { 'Max' => 80 } }, JSON.parse(Plugin.resolved_config(1)))
+  end
+
+  # Each mode gives the same text as the option of the rubocop command.
+  { 'layout' => '-x', 'safe' => '-a', 'all' => '-A' }.each do |mode, option|
+    define_method("test_corrects_like_rubocop_#{option}") do
+      source = "def a( b )\n  if !b\n    return \"x\"\n  end\n  b.map { |c| c.to_s }\nend\n"
+      register('autocorrect' => mode)
+      Plugin.format(1, source)
+
+      assert_equal rubocop(option, source), Plugin.formatted_text
+    end
+  end
+
+  def rubocop(option, source)
+    Dir.mktmpdir do |dir|
+      File.write("#{dir}/.rubocop.yml", "AllCops:\n  SuggestExtensions: false\n")
+      File.write("#{dir}/a.rb", source)
+      Open3.capture2e(RbConfig.ruby, Gem.bin_path('rubocop', 'rubocop'), option, '--cache', 'false', chdir: dir)
+      File.read("#{dir}/a.rb")
+    end
   end
 end

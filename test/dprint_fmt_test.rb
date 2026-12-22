@@ -40,8 +40,8 @@ class DprintFmtTest < Minitest::Test
     assert fmt(source, 'AllCops' => { 'TargetRubyVersion' => '4.0' })[1]
   end
 
-  def test_formats_deeply_nested_code
-    source = "a = #{'[' * 200}1#{']' * 200}\n"
+  def test_formats_a_long_chain_of_calls
+    source = "a#{'.b(1)' * 20}\n"
 
     assert_equal [source, true], fmt(source).first(2)
   end

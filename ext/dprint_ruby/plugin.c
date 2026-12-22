@@ -22,7 +22,10 @@ void ruby_init_ext(const char *name, void (*init)(void));
     X(psych, "psych.so")                                                                           \
     X(monitor, "monitor.so")                                                                       \
     X(date_core, "date_core.so")                                                                   \
-    X(cparse, "racc/cparse.so")
+    X(cparse, "racc/cparse.so")                                                                   \
+    X(digest, "digest.so")                                                                        \
+    X(sha1, "digest/sha1.so")                                                                   \
+    X(zlib, "zlib.so")
 
 #define ENCODINGS(X)                                                                               \
     X(utf_16be, "enc/utf_16be.so")                                                                 \
@@ -133,7 +136,7 @@ static VALUE load_plugin(VALUE unused) {
 static int boot(int unused_count, char **unused) {
     static char *options[] = {
         "ruby", "--disable=did_you_mean,error_highlight,syntax_suggest",
-        "-EUTF-8:UTF-8", "-I/plugin/dprint_ruby/stubs", "-e", "",
+        "-EUTF-8:UTF-8", "-e", "",
     };
     int argc = sizeof(options) / sizeof(*options);
     char **argv = options;
