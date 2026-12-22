@@ -76,6 +76,10 @@ The build does not compile Ruby. It downloads the prebuilt library from [ruby.wa
 2. Binaryen rewrites the module so that Ruby can save its call stack, and optimizes it.
 3. Wasmtime loads RuboCop once and saves the memory, so dprint starts the plugin with RuboCop already loaded.
 
+## Contributing
+
+Contributions are welcome! If you find a bug or have suggestions for improvement, please open an issue or submit a pull request.
+
 ## License
 
-Apache License 2.0.
+Apache License 2.0 © 2026 Mridang Agarwalla
