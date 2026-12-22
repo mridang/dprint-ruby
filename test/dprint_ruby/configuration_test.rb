@@ -91,6 +91,19 @@ class ConfigurationTest < Minitest::Test
     assert_equal [/^a/i], config.rubocop['Layout/LineLength']['AllowedPatterns']
   end
 
+  def test_does_not_exclude_the_folders_at_the_root_of_the_disk
+    config = configuration
+
+    assert_empty(%w[tmp vendor node_modules].select { |name| config.rubocop.file_to_exclude?("/#{name}/project/a.rb") })
+  end
+
+  def test_rules_that_skip_the_specs_skip_them_in_any_folder
+    excludes = configuration.rubocop.to_h.values.grep(Hash).flat_map { |rule| rule['Exclude'].to_a }
+
+    assert_includes excludes, '**/spec/**/*'
+    refute_includes excludes, "#{Dir.pwd}/spec/**/*"
+  end
+
   def test_excludes_a_relative_path_in_any_folder
     config = configuration(plugin: { 'AllCops' => { 'Exclude' => ['db/schema.rb'] } })
 

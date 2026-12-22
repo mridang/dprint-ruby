@@ -214,9 +214,14 @@ def fill_root(root)
   FileUtils.cp_r('lib', "#{root}/plugin")
   File.write("#{root}/plugin/LICENSES", licenses)
   plugin_gems.each { |spec| FileUtils.cp_r(spec.full_gem_path, "#{root}/gems/#{spec.full_name}") }
+  prepare_gems("#{root}/gems")
+end
+
+# Makes the copied gems work in WebAssembly.
+def prepare_gems(dir)
   # Ruby finds these files, compiled for this computer, before the extensions in the module.
-  FileUtils.rm_f(Dir["#{root}/gems/**/*.{so,bundle}"])
-  Dir["#{root}/gems/**/*.gz"].each { |path| File.binwrite("#{path}.raw", Zlib.gunzip(File.binread(path))) }
+  FileUtils.rm_f(Dir["#{dir}/**/*.{so,bundle}"])
+  Dir["#{dir}/**/*.gz"].each { |path| File.binwrite("#{path}.raw", Zlib.gunzip(File.binread(path))) }
 end
 
 desc 'Build build/ruby.wasm, the dprint plugin'

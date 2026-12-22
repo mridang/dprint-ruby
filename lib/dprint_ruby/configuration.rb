@@ -72,10 +72,29 @@ module DprintRuby
       loader.memory_file = regexps(resolved).to_yaml
       config = loader.load_file(PATH)
       config.validate_after_resolution
-      loader.merge_with_default(config, PATH)
+      without_project_folder(loader.merge_with_default(config, PATH))
     rescue RuboCop::Error, ArgumentError, TypeError, NoMethodError => e
       diagnose('ruby', Rainbow::StringUtils.uncolor(e.message))
       RuboCop::ConfigLoader.default_configuration
+    end
+
+    # The defaults of RuboCop name folders in the project, but the plugin does not know that folder.
+    # The rules that skip spec and test skip them in every folder. The folders that RuboCop never
+    # inspects, such as tmp, are not skipped, because the project itself can be in such a folder.
+    def without_project_folder(config)
+      config.each do |name, values|
+        next unless values.is_a?(Hash) && values['Exclude']
+
+        config[name] = values.merge('Exclude' => excludes(name, values['Exclude']))
+      end
+      config
+    end
+
+    def excludes(name, paths)
+      defaults = RuboCop::ConfigLoader.default_configuration[name].to_h['Exclude'].to_a
+      return paths - defaults if name == 'AllCops'
+
+      paths.map { |path| defaults.include?(path) ? anywhere(path.delete_prefix("#{Dir.pwd.chomp('/')}/")) : path }
     end
 
     def check_plugin

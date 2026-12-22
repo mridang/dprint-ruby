@@ -54,6 +54,7 @@ A dprint plugin cannot read files, and JSON has fewer types than YAML. These are
 - Write `TargetRubyVersion` as text. Without it, RuboCop uses 2.7, because the plugin cannot read the version from a gemspec or a `.ruby-version` file.
 - Write a regular expression as text with its YAML tag, for example `"!ruby/regexp /^test/"`.
 - A relative path in `Include` or `Exclude` matches in every folder, because the plugin does not know the project folder.
+- RuboCop skips `node_modules`, `tmp`, `vendor` and `.git` in the project by default. Here, use the `excludes` setting of dprint for them.
 
 ## Building
 

@@ -31,6 +31,8 @@ module DprintRuby
     private
 
     def build: () -> untyped
+    def without_project_folder: (untyped config) -> untyped
+    def excludes: (String name, Array[untyped] paths) -> Array[untyped]
     def check_plugin: () -> void
     def from_global: () -> Hash[String, untyped]
     def section: (untyped values) -> untyped
