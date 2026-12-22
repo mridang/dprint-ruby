@@ -1,0 +1,39 @@
+# The parts of other gems that the plugin uses.
+module RuboCop
+  class ValidationError < StandardError
+  end
+
+  class Config
+    def self.create: (Hash[String, untyped] hash, String path) -> untyped
+  end
+
+  class ConfigLoader
+    def self.merge_with_default: (untyped config, String path) -> untyped
+    def self.default_configuration: () -> untyped
+  end
+
+  class ConfigStore
+  end
+
+  module Lsp
+    class StdinRunner
+      attr_reader formatted_source: String
+      attr_reader processed_source: untyped
+
+      def initialize: (ConfigStore store) -> void
+      def run: (String path, String source, Hash[Symbol, untyped] options) -> void
+    end
+  end
+end
+
+module Parser
+end
+
+module Prism
+end
+
+module Rainbow
+  module StringUtils
+    def self.uncolor: (String text) -> String
+  end
+end

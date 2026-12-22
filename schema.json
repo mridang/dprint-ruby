@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "dprint-plugin-ruby configuration",
+  "type": "object",
+  "properties": {
+    "locked": {
+      "type": "boolean"
+    },
+    "associations": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "autocorrect": {
+      "type": "string",
+      "enum": [
+        "layout",
+        "safe",
+        "all"
+      ],
+      "default": "layout",
+      "description": "The rules that change the code. They match the rubocop options -x, -a and -A."
+    },
+    "inherit_mode": {
+      "type": "object",
+      "description": "The inherit_mode section of RuboCop."
+    },
+    "AllCops": {
+      "type": "object",
+      "description": "The AllCops section of RuboCop. Write TargetRubyVersion as text, for example \"3.4\".",
+      "properties": {
+        "TargetRubyVersion": {
+          "type": "string"
+        },
+        "TargetRailsVersion": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "patternProperties": {
+    "^[A-Z][A-Za-z]+(/[A-Z][A-Za-z0-9]+)*$": {
+      "type": "object",
+      "description": "The settings of one RuboCop department or rule, as in .rubocop.yml."
+    }
+  }
+}

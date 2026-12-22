@@ -1,0 +1,50 @@
+module DprintRuby
+  VERSION: String
+
+  def self.load_constants: (untyped mod) -> void
+
+  class Configuration
+    PATH: String
+    MODES: Hash[String, Hash[Symbol, untyped]]
+
+    attr_reader sections: Hash[String, untyped]
+    attr_reader options: Hash[Symbol, untyped]
+    attr_reader rubocop: untyped
+
+    def initialize: (Hash[String, untyped] global, Hash[String, untyped] plugin) -> void
+
+    private
+
+    def shared: (Hash[String, untyped] global) -> Hash[String, untyped]
+    def convert: (Hash[String, untyped] section) -> untyped
+  end
+
+  module Plugin
+    UNCHANGED: Integer
+    CHANGED: Integer
+    FAILED: Integer
+    GLOBAL: Array[String]
+    URL: String
+
+    self.@configs: Hash[Integer, Hash[String, untyped]]
+    self.@override: Hash[String, untyped]
+    self.@path: String
+
+    attr_accessor self.license_text: String
+    attr_reader self.formatted_text: String
+    attr_reader self.error_text: String
+
+    def self.plugin_info: () -> String
+    def self.register_config: (Integer id, String json) -> Integer
+    def self.release_config: (Integer id) -> Integer
+    def self.config_diagnostics: (Integer id) -> String
+    def self.resolved_config: (Integer id) -> String
+    def self.file_matching: () -> String
+    def self.override_config: (String json) -> Integer
+    def self.file_path: (String path) -> Integer
+    def self.format: (Integer id, String bytes) -> Integer
+    def self.load_config: (Integer id, ?Hash[String, untyped] override) -> Configuration
+    def self.correct: (String source, Configuration config) -> String
+    def self.syntax_error: (untyped source) -> Exception
+  end
+end
