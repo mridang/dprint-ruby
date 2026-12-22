@@ -1,0 +1,26 @@
+module DprintRuby
+  VERSION: String
+
+  class Configuration
+    PATH: String
+
+    attr_reader rubocop: untyped
+    attr_reader diagnostics: Array[Hash[String, String]]
+
+    @global: Hash[String, untyped]
+    @plugin: Hash[String, untyped]
+    @known_plugin: Hash[String, untyped]
+
+    def initialize: (?global: Hash[String, untyped], ?plugin: Hash[String, untyped]) -> void
+    def with: (Hash[String, untyped] override) -> Configuration
+    def resolved: () -> Hash[String, untyped]
+
+    private
+
+    def build: () -> untyped
+    def from_global: () -> Hash[String, untyped]
+    def known_plugin: () -> Hash[String, untyped]
+    def all_cops: (Hash[String, untyped] section) -> Hash[String, untyped]
+    def diagnose: (String property, String message) -> untyped
+  end
+end

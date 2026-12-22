@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "dprint-plugin-ruby configuration",
+  "type": "object",
+  "properties": {
+    "locked": {
+      "type": "boolean"
+    },
+    "associations": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "AllCops": {
+      "type": "object",
+      "description": "The AllCops section of RuboCop. Write TargetRubyVersion as text, for example \"3.4\".",
+      "properties": {
+        "TargetRubyVersion": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "patternProperties": {
+    "^Layout/[A-Za-z]+$": {
+      "type": "object",
+      "description": "The settings of one RuboCop layout rule."
+    }
+  }
+}

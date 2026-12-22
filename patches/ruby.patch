@@ -1,0 +1,107 @@
+--- a/wasm/setjmp.c
++++ b/wasm/setjmp.c
+@@ -24,6 +24,7 @@
+ #include <stdlib.h>
+ #include <assert.h>
+ #include <stdbool.h>
++#include <string.h>
+ #include "wasm/asyncify.h"
+ #include "wasm/machine.h"
+ #include "wasm/setjmp.h"
+@@ -63,11 +64,86 @@
+     JMP_BUF_STATE_RETURNING   = 3,
+ };
+ 
++// Every unwind goes to this scratch space, because the size of the stack is not
++// known before it ends. A captured stack is then moved to its jmp_buf, or to the
++// heap when it does not fit there.
++#ifndef WASM_SETJMP_SCRATCH_SIZE
++# define WASM_SETJMP_SCRATCH_SIZE (8 * 1024 * 1024)
++#endif
++static char scratch[WASM_SETJMP_SCRATCH_SIZE] __attribute__((aligned(16)));
++
+ void
+ async_buf_init(struct __rb_wasm_asyncify_jmp_buf* buf)
+ {
+-    buf->top = &buf->buffer[0];
+-    buf->end = &buf->buffer[WASM_SETJMP_STACK_BUFFER_SIZE];
++    buf->top = &scratch[0];
++    buf->end = &scratch[WASM_SETJMP_SCRATCH_SIZE];
++}
++
++struct spilled_stack {
++    rb_wasm_jmp_buf *env;
++    char *data;
++    size_t capa;
++};
++static struct spilled_stack *spilled;
++static size_t spilled_len, spilled_capa;
++
++// Frees the stacks of jmp_bufs in frames that returned. The C stack is at the
++// start of the memory and grows down, so those are below the current jmp_buf.
++static void
++free_dead_stacks(rb_wasm_jmp_buf *env)
++{
++    extern char __global_base;
++    if ((char *)env >= &__global_base) return;
++    for (size_t i = 0; i < spilled_len;) {
++        if (spilled[i].env < env) {
++            free(spilled[i].data);
++            spilled[i] = spilled[--spilled_len];
++        }
++        else {
++            i++;
++        }
++    }
++}
++
++static char *
++spill_space(rb_wasm_jmp_buf *env, size_t size)
++{
++    struct spilled_stack *entry = NULL;
++    for (size_t i = 0; i < spilled_len; i++) {
++        if (spilled[i].env == env) entry = &spilled[i];
++    }
++    if (!entry) {
++        if (spilled_len == spilled_capa) {
++            spilled_capa = spilled_capa ? spilled_capa * 2 : 64;
++            spilled = realloc(spilled, spilled_capa * sizeof(*spilled));
++            if (!spilled) abort();
++        }
++        entry = &spilled[spilled_len++];
++        *entry = (struct spilled_stack){ env, NULL, 0 };
++    }
++    if (entry->capa < size) {
++        free(entry->data);
++        entry->data = malloc(size);
++        if (!entry->data) abort();
++        entry->capa = size;
++    }
++    return entry->data;
++}
++
++static void
++keep_captured_stack(rb_wasm_jmp_buf *env)
++{
++    size_t size = (char *)env->setjmp_buf.top - scratch;
++    char *data = env->setjmp_buf.buffer;
++    size_t capa = WASM_SETJMP_STACK_BUFFER_SIZE;
++    if (spilled_len) free_dead_stacks(env);
++    if (size > capa) {
++        data = spill_space(env, size);
++        capa = size;
++    }
++    memcpy(data, scratch, size);
++    env->setjmp_buf.top = data + size;
++    env->setjmp_buf.end = data + capa;
+ }
+ 
+ // Global unwinding/rewinding jmpbuf state
+@@ -208,6 +284,7 @@
+     switch (_rb_wasm_active_jmpbuf->state) {
+     case JMP_BUF_STATE_CAPTURING:
+         RB_WASM_DEBUG_LOG("  JMP_BUF_STATE_CAPTURING");
++        keep_captured_stack(_rb_wasm_active_jmpbuf);
+         // save the captured Asyncify stack top
+         _rb_wasm_active_jmpbuf->dst_buf_top = _rb_wasm_active_jmpbuf->setjmp_buf.top;
+         break;
