@@ -125,10 +125,9 @@ DOWNLOADS.each_key do |name|
   task("unpack:#{name}") { unpack(name) }
 end
 
-# The gems that Bundler resolved and that are part of the plugin.
+# RuboCop and the gems that it needs. The Ruby in the plugin has its own json and prism.
 def plugin_gems
-  names = File.read('Gemfile')[/\A.*?(?=^group)/m].scan(/^gem '([^']+)'/).flatten
-  names.map { |name| Gem.loaded_specs.fetch(name) { Gem::Specification.find_by_name(name) } }
+  Bundler.definition.specs_for([:default]).reject { |spec| %w[bundler json prism].include?(spec.name) }
 end
 
 # The C files of the libraries and extensions that need their own compiler flags.
@@ -199,7 +198,7 @@ file 'build/ruby-core.wasm' => ['ext/dprint_ruby/plugin.c', 'Gemfile', 'Rakefile
   enabled = %w[bulk-memory bulk-memory-opt sign-ext nontrapping-float-to-int mutable-globals multivalue reference-types
                call-indirect-overlong].map { |name| "--enable-#{name}" }
   sh "#{tool('binaryen')}/bin/wasm-opt", 'build/linked.wasm', *enabled, '--asyncify',
-     '--pass-arg=asyncify-ignore-imports', ENV.fetch('WASM_OPT_LEVEL', '-O2'), '-o', task.name
+     '--pass-arg=asyncify-ignore-imports', '-O2', '-o', task.name
 end
 
 # Collects the license texts of everything in the plugin.

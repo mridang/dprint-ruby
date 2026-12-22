@@ -18,10 +18,6 @@
       "check": [
         "bundle exec rake steep"
       ],
-      "replit": [
-        "docker build --tag ruby-repl --file Dockerfile .",
-        "docker run --rm --interactive --tty ruby-repl"
-      ],
       "docgen": [
         "bundle exec rake docs"
       ]
