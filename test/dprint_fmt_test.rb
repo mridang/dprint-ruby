@@ -29,7 +29,7 @@ class DprintFmtTest < Minitest::Test
   end
 
   def test_corrects_the_style
-    assert_equal "a = 'b'\n", fmt("a = \"b\"\n", 'autocorrect' => 'all', 'Style/FrozenStringLiteralComment' => { 'Enabled' => false }).first
+    assert_equal "puts 'b'\n", fmt("puts \"b\"\n", 'autocorrect' => 'all', 'Style/FrozenStringLiteralComment' => { 'Enabled' => false }).first
   end
 
   def test_parses_the_configured_ruby_version
@@ -55,7 +55,7 @@ class DprintFmtTest < Minitest::Test
   def test_formats_like_rubocop
     files = Dir["#{Gem.loaded_specs.fetch('parser').full_gem_path}/lib/parser/{ast,source}/*.rb"]
     files.each do |file|
-      source = File.read(file)
+      source = File.read(file, encoding: 'UTF-8')
 
       assert_equal native(source), fmt(source).first, file
     end
@@ -66,7 +66,7 @@ class DprintFmtTest < Minitest::Test
       File.write("#{dir}/a.rb", source)
       File.write("#{dir}/.rubocop.yml", "AllCops:\n  SuggestExtensions: false\n  NewCops: disable\n")
       Open3.capture2e(RbConfig.ruby, Gem.bin_path('rubocop', 'rubocop'), '-x', '--cache', 'false', chdir: dir)
-      File.read("#{dir}/a.rb")
+      File.read("#{dir}/a.rb", encoding: 'UTF-8')
     end
   end
 end
