@@ -4,7 +4,7 @@ source 'https://rubygems.org'
 
 # These gems are compiled into the plugin, so their versions are exact.
 gem 'ast', '2.4.3'
-gem 'language_server-protocol', '3.17.0.5'
+gem 'language_server-protocol', '3.17.0.6'
 gem 'lint_roller', '1.1.0'
 gem 'parallel', '2.3.0'
 gem 'parser', '3.3.14.0'
